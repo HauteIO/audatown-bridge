@@ -1,6 +1,6 @@
 # Audatown for Python
 
-**audatown-control 0.3.0** · Windows x64 · 64-bit Python 3.10+ · tested with CPython 3.11
+**audatown-control 0.4.0** · Windows x64 · 64-bit Python 3.10+ · tested with CPython 3.11
 
 Use `Audatown` for project queries and commands. Use `Clock` for a local read-only timeline. Both connect directly to an Audatown build with the AudioControl bridge. You can leave the MCP server and all viewers closed. The editor has no dependency on this package.
 
@@ -8,7 +8,7 @@ Use `Audatown` for project queries and commands. Use `Clock` for a local read-on
 
 ## Install from source
 
-Run these commands from the repository root. The SDK has no third-party runtime dependencies. For the optional native reader install the Windows x64 MSVC Rust toolchain and run `.\tools\Build-PythonNative.ps1` before installation.
+Run these commands from the repository root. The base SDK has no third-party runtime dependencies. For optional [PCM and analysis](../AUDIO.md) or the [WebSocket viewer](../VIEWERS.md) use `python -m pip install ".\python[audio,viewer]"` from the repository root. For the optional native reader install the Windows x64 MSVC Rust toolchain and run `.\tools\Build-PythonNative.ps1` before installation.
 
 ```powershell
 python -m venv .venv

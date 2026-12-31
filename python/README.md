@@ -1,8 +1,16 @@
 # Audatown 4 para Python
 
-**Versión 0.3.0** · Windows x64 · Python 3.10 o posterior de 64 bits
+**Versión 0.4.0** · Windows x64 · Python 3.10 o posterior de 64 bits
 
-Esta biblioteca sincroniza un visor con el reloj de reproducción de Audatown 4 y permite controlar el editor desde scripts. Incluye un lector opcional acelerado con Rust, un ejemplo de escena XYZ y una consola. Utiliza la biblioteca estándar de Python. El lector funciona con la aplicación AudioControl y el servidor MCP cerrados.
+Esta biblioteca sincroniza un visor con el reloj de reproducción de Audatown 4 y permite controlar el editor desde scripts. Incluye un lector opcional acelerado con Rust, un ejemplo de escena XYZ y una consola. Las funciones básicas utilizan la biblioteca estándar de Python. El lector funciona con la aplicación AudioControl y el servidor MCP cerrados.
+
+## Novedades de 0.4.0
+
+- `Audatown().capabilities()` indica los servicios disponibles. `sessions()` enumera las sesiones activas. `Audatown.for_instance("estudio")` selecciona una de ellas.
+- `Clock` sigue leyendo el reloj local. `FrameRate` y `SyncProfile` calculan el fotograma y el código de tiempo. `Viewer.connect(url, clave)` recibe el reloj y los objetos por WebSocket, con permisos independientes.
+- `Audatown().audio()` abre la edición por muestras con permiso **Edición y PCM**. Detén la reproducción y revisa cada plan antes de aplicarlo. La duración de cada sustitución se conserva.
+
+Desde la raíz del repositorio, instala solo los extras que necesites. `python -m pip install ".\python[audio,viewer]"` incluye ambos. Consulta [las funciones y los ejemplos en español](REFERENCIA.md#edición-y-visores-en-040), [el protocolo de visores](../VIEWERS.md) y [los límites de edición](../AUDIO.md).
 
 ## Empieza en un minuto
 

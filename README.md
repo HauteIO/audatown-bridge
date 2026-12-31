@@ -1,6 +1,8 @@
-# Audatown Bridge
+# Audatown Bridge · AudioControl 0.4.0
 
 A local bridge for **Audatown 4 on Windows x64**. Use Python or the CLI for automation, MCP for AI clients and shared memory for the playback clock. The editor remains the source of project time. These tools run without a separate viewer.
+
+[Viewer guide](VIEWERS.md) · [Audio and assisted editing](AUDIO.md) · [Python en español](python/README.md) · [Extended controls](CONTROL.md)
 
 The matching [editor fork](https://github.com/HauteIO/audatown) contains the host. A stock Audatown executable cannot load this bridge by itself.
 
@@ -8,7 +10,8 @@ The matching [editor fork](https://github.com/HauteIO/audatown) contains the hos
 | --- | --- |
 | [feature/control-bridge](https://github.com/HauteIO/audatown/tree/feature/control-bridge) | Minimal host for the proposed upstream change. Read projects, control playback and selections, set loops, confirm clip renames, follow the clock. |
 | [feature/advanced-control](https://github.com/HauteIO/audatown/tree/feature/advanced-control) | Optional track keys, colors, mute and solo, the visible time range, CAF, save and split plans. |
-| [integration](https://github.com/HauteIO/audatown/tree/integration) | Extended services, track height controls and support for reopening the test project. |
+| [feature/audiocontrol-0.4](https://github.com/HauteIO/audatown/tree/feature/audiocontrol-0.4) | Extended build with bounded PCM, batch edits, clip events and the separate Editing and PCM grant. |
+| [integration](https://github.com/HauteIO/audatown/tree/integration) | All 0.4 editor features, track height controls and project path fixes. Use this branch for the full setup. |
 
 ## Build
 
@@ -20,10 +23,12 @@ $qt = 'C:\Qt\6.11.2\msvc2022_64'
 git -c core.autocrlf=false clone --branch feature/control-bridge --recurse-submodules https://github.com/HauteIO/audatown.git "$ac\editor-src"
 .\tools\Test-HostContract.ps1 -Source "$ac\editor-src"
 .\tools\Build-Editor.ps1 -Source "$ac\editor-src" -Qt $qt -Build "$ac\b" -Install "$ac\editor" -Cache "$ac\cache"
-.\tools\Build-Bridge.ps1 -Build "$ac\bd" -Install "$ac\bridge" -Revision 3
+.\tools\Build-Bridge.ps1 -Build "$ac\bd" -Install "$ac\bridge" -Revision 4
 python -m venv "$ac\dev"
 $py = "$ac\dev\Scripts\python.exe"
 & $py -m pip install -r requirements-dev.txt
+# Optional Rust clock reader. Skip if rustc is unavailable.
+if (Get-Command rustc -ErrorAction SilentlyContinue) { .\tools\Build-PythonNative.ps1 }
 .\tools\Build-Clients.ps1 -Python $py -Build "$ac\bc" -Dist "$ac\dist"
 .\tools\Stage-Portable.ps1 -Editor "$ac\editor" -Bridge "$ac\bridge" -Clients "$ac\dist\AudioControl" -Output "$ac\app"
 ```
@@ -46,6 +51,19 @@ print(editor.tracks())
 
 [Python in English](python/README.en.md) · [Python en español](python/README.md) · [Rust clock](rust/audatown-clock/) · [Extended controls](CONTROL.md)
 
+## Multiple clients
+
+Run `AudioControlAPI.exe capabilities` to discover services and their versions. Check `audio.capabilities` and `control.capabilities` for extension permissions. Run `AudioControlAPI.exe sessions` to list live default and named sessions. Select one with `--instance NAME` before the subcommand. The default editor remains available to existing clients.
+
+```powershell
+.\AudioControlAPI.exe --instance studio launch --access read
+# Open audio in the new editor before running the next commands.
+.\AudioControlAPI.exe --instance studio diagnose --seconds 5
+.\AudioControlAPI.exe --instance studio serve --hz 120 --fps 23.976
+```
+
+The [viewer guide](VIEWERS.md) covers the WebSocket protocol, optional transport role, timing, ADM-OSC, and passive [Omniphony Studio](https://github.com/mgth/Omniphony/releases/tag/v0.8.0) output. Use the same scene for different displays. The native clock does not need a relay.
+
 ## MCP
 
 `AudioControlAPI.exe config` prints JSON and TOML examples. Use `AudioControlAPI.exe mcp` for stdio. With the editor open, start a new MCP process to discover the current feature set.
@@ -55,6 +73,8 @@ print(editor.tracks())
 | Core host, or no active project | 16 |
 | Track control services | 18 |
 | Track services and an editing grant with `mcp --allow-splits` | 21 |
+
+With the extended 0.4 editor and the separate `audio` grant, add `--allow-audio` to expose eight [assisted editing tools](AUDIO.md). That gives 26 tools, or 29 with `--allow-splits` too. Print the matching configuration with `config --allow-audio --allow-splits`. The client must ask the user before sending `confirmed: true` for apply or undo. The preview is a summary. Speech detection and correlation only provide candidates.
 
 Start with `audatown_session_get`. The default server cannot apply split plans. The opt-in server can edit bound tracks. Review the frames before approving a split. The client must enforce this review. A clip rename also requires local confirmation. Project saving and CAF file transfer are direct local API calls only.
 
@@ -70,7 +90,19 @@ The native build runs the ABI lifecycle and clock tests. The editor checks use d
 cargo test --locked --all-targets --manifest-path rust\audatown-clock\Cargo.toml
 ```
 
-For the `integration` editor use `tests\run_extension.py` in place of the two core editor checks. Each run needs a fresh test directory. For ABI testing, `tests/host` contains two reference clock headers. The editor fork owns the actual implementation.
+For the `integration` editor, replace the two core editor checks with these isolated tests.
+
+```powershell
+foreach ($test in @('run_extension', 'pcm_session', 'mcp_audio', 'relay')) {
+    & $py -I -B -X utf8 "tests\$test.py" "$ac\app" "$ac\test-$test" --plugins "$qt\plugins\platforms"
+    if ($LASTEXITCODE) { throw $test }
+}
+& $py -I -B tests\scene_benchmark.py
+```
+
+To exercise an installed, unmodified Studio, run `tests\omniphony_studio.py` with the same arguments plus `--studio PATH_TO_EXE --scene SCENE_FILE --all-linked`. Use an unlinked test scene of 3 to 32 objects present throughout and a duration of at least 25 seconds. The test only uses isolated profiles and synthetic audio. `tests\scene_clients.py` verifies JavaScript, the C# example and outgoing OSC in the same session. Pass `--scene SCENE_FILE --csharp PATH_TO_COMPILED_EXAMPLE`. The C# sources build with .NET Framework 4.8 and `System.Web.Extensions.dll`. Use Node.js 22+ for the JavaScript test.
+
+Each run needs a fresh test directory. For ABI testing, `tests/host` contains two reference clock headers. The editor fork owns the actual implementation.
 
 ## Runtime boundaries
 

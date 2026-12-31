@@ -12,7 +12,7 @@ import acwire as ac
 import audioctl
 
 
-def start(editor, path, plugins, access, hz, case=None, reopen_test=False):
+def start(editor, path, plugins, access, hz, case=None, reopen_test=False, channels=1, empty=False):
     if path.exists():
         raise FileExistsError("Choose a fresh temporary directory for the test.")
     path.mkdir(parents=True)
@@ -20,7 +20,9 @@ def start(editor, path, plugins, access, hz, case=None, reopen_test=False):
     prefs.parent.mkdir(parents=True, exist_ok=True)
     prefs.write_text(f"[SamplingRate]\nDefaultProjectSampleRate={hz}\n", encoding="ascii")
     prepare_plugins(editor, path, path / "profile", plugins)
-    if reopen_test:
+    if empty:
+        file = None
+    elif reopen_test:
         # Only the project created by the extension test in the same run.
         file = path.parent / "edit/Edición de prueba.aup4"
         if (access != "read" or path.name != "reopen" or not file.is_file()
@@ -29,8 +31,8 @@ def start(editor, path, plugins, access, hz, case=None, reopen_test=False):
     else:
         file = path / f"Prueba reloj {hz} Hz.wav"
         with wave.open(str(file), "wb") as w:
-            w.setparams((1, 2, hz, 0, "NONE", "not compressed"))
-            w.writeframes(bytes(hz * 45 * 2))
+            w.setparams((channels, 2, hz, 0, "NONE", "not compressed"))
+            w.writeframes(bytes(hz * 45 * 2 * channels))
     env = dict(
         LOCALAPPDATA=str(path / "Local"),
         APPDATA=str(path / "Roaming"),
@@ -79,7 +81,7 @@ def start(editor, path, plugins, access, hz, case=None, reopen_test=False):
             end = time.monotonic() + 60
             while time.monotonic() < end:
                 result = ac.data(session, "session.get")
-                if result["durationNs"] == "45000000000":
+                if (empty and result["projectId"] is None) or result["durationNs"] == "45000000000":
                     break
                 time.sleep(0.15)
             else:
@@ -104,8 +106,10 @@ if __name__ == "__main__":
     p.add_argument("--plugins", type=Path)
     p.add_argument("--case", type=Path)
     p.add_argument("--reopen-test", action="store_true", help="Reopen the private test project read-only")
-    p.add_argument("--access", choices=["read", "transport", "edit"], default="transport")
+    p.add_argument("--access", choices=["read", "transport", "edit", "audio"], default="transport")
     p.add_argument("--hz", type=int, choices=[44100, 48000, 96000], default=48000)
+    p.add_argument("--channels", type=int, choices=[1, 2], default=1)
+    p.add_argument("--empty", action="store_true")
     args = p.parse_args()
     start(
         args.editor.resolve(),
@@ -115,4 +119,6 @@ if __name__ == "__main__":
         args.hz,
         args.case.resolve() if args.case else None,
         args.reopen_test,
+        args.channels,
+        args.empty,
     )

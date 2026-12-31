@@ -40,6 +40,8 @@ def bind(lib, name, result, *args):
 
 
 close = bind(K, "CloseHandle", B, P)
+_open_process = bind(K, "OpenProcess", P, D, B, D)
+_times = bind(K, "GetProcessTimes", B, P, P, P, P, P)
 create = bind(K, "CreateFileW", P, S, D, D, P, D, D, P)
 waitpipe = bind(K, "WaitNamedPipeW", B, S, D)
 serverpid = bind(K, "GetNamedPipeServerProcessId", B, P, PD)
@@ -99,6 +101,22 @@ def _write_private(path, data):
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def process_birth(pid):
+    """Match the relay's Windows process instance after an unclean shutdown or PID reuse."""
+    if type(pid) is not int or not 0 < pid <= 0xffffffff:
+        raise ValueError("Invalid process.")
+    handle = _open_process(0x00101000, False, pid)  # SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        raise ValueError("The relay is not running.")
+    try:
+        times = [C.c_ulonglong() for _ in range(4)]
+        if wait(handle, 0) != 0x102 or not _times(handle, *(C.byref(t) for t in times)):
+            raise ValueError("The relay process is unavailable.")
+        return str(times[0].value)
+    finally:
+        close(handle)
 
 
 def store_session(path, session):
@@ -242,7 +260,7 @@ def arguments(info, method, params=None):
     args = dict(params or {})
     if method != "session.get":
         args.setdefault("sessionId", info["sessionId"])
-        if method != "bridge.info":
+        if method not in ("bridge.info", "bridge.capabilities"):
             args.setdefault("projectId", info["projectId"])
     if method in (
         "transport.seek",

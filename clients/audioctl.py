@@ -4,6 +4,7 @@
 from __future__ import annotations
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -12,6 +13,8 @@ import sys
 import time
 from decimal import Decimal
 import acwire as ac
+import ac_audio
+import viewer_hub
 from aclaunch import launch, observe
 
 FROZEN = getattr(sys, "frozen", False)
@@ -19,8 +22,8 @@ HERE = Path(__file__).resolve().parent
 LOCATION = Path(sys.executable).resolve().parent if FROZEN else HERE
 DEFAULT_EDITOR = (LOCATION if FROZEN else LOCATION.parent) / "bin" / "Audatown4.exe"
 TOOLS = json.loads((HERE / "mcp-tools.json").read_text(encoding="utf-8"))["tools"]
-BY_NAME = {tool["name"]: tool for tool in TOOLS}
-SERVER = {"name": "audatown-control", "version": "0.3.0"}
+BY_NAME = {tool["name"]: tool for tool in [*TOOLS, *ac_audio.TOOLS]}
+SERVER = {"name": "audatown-control", "version": "0.4.0"}
 VERSION = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18")
 CAPABILITIES = {"tools": {"listChanged": False}}
@@ -55,7 +58,7 @@ def decode(raw):
 
 
 def validate_args(schema, values):
-    # Allow scalar arguments and one bounded array of decimal frame indices.
+    # Allow scalar fields, bounded split indices and bounded, strictly typed edits.
     # Reject an unsupported schema instead of accidentally admitting values.
     if not isinstance(values, dict):
         return False
@@ -73,7 +76,13 @@ def validate_args(schema, values):
             if "enum" in rule and x not in rule["enum"]:
                 return False
         elif rule["type"] == "array":
-            if key != "frames" or not isinstance(x, list) or not rule["minItems"] <= len(x) <= rule["maxItems"]:
+            if not isinstance(x, list) or not rule["minItems"] <= len(x) <= rule["maxItems"]:
+                return False
+            if key == "edits":
+                if not all(sum(validate_args(r, item) for r in rule["items"]["oneOf"]) == 1 for item in x):
+                    return False
+                continue
+            if key != "frames":
                 return False
             if any(not isinstance(v, str) or not re.fullmatch(rule["items"]["pattern"], v) for v in x):
                 return False
@@ -82,6 +91,10 @@ def validate_args(schema, values):
                 return False
         elif rule["type"] == "boolean":
             if type(x) is not bool:
+                return False
+        elif rule["type"] == "number":
+            if (type(x) not in (int, float) or not rule["minimum"] <= x <= rule["maximum"]
+                    or not math.isfinite(x)):
                 return False
         elif rule["type"] == "integer":
             if type(x) is not int or x < rule["minimum"] or x > rule["maximum"]:
@@ -121,10 +134,11 @@ SPLITS = {
 }
 
 
-def mcp_catalog(path, allow_splits=False):
+def mcp_catalog(path, allow_splits=False, allow_audio=False):
     """Freeze a least-privilege catalog per stdio process (listChanged=false)."""
     has_mix = False
     edit_splits = False
+    pcm = False
     try:
         session = ac.load_session(path)
         s = ac.data(session, "session.get")
@@ -132,13 +146,17 @@ def mcp_catalog(path, allow_splits=False):
             scope = {k: s[k] for k in ("sessionId", "projectId")}
             prefix = track_services(session, scope)
             has_mix = prefix is not None
+            if allow_audio and prefix == "control." and ac_audio.installed():
+                reply = ac.request(session, "audio.capabilities", scope)
+                if reply.get("ok"):
+                    pcm = {"read", "allocate", "preview", "apply", "undo"}.issubset(reply["data"].get("allowed", ()))
             if allow_splits and prefix == "control.":
                 info = ac.data(session, "control.capabilities", scope)
                 edit_splits = set(SPLITS.values()).issubset(info.get("allowed", ()))
     except (OSError, RuntimeError, TypeError, KeyError, ValueError):
         pass
     return [t for t in TOOLS if (has_mix or not t["name"].startswith("audatown_mix_"))
-            and (edit_splits or t["name"] not in SPLITS)]
+            and (edit_splits or t["name"] not in SPLITS)] + (ac_audio.TOOLS if pcm else [])
 
 
 def mix_get(session, args, *, prefix=None):
@@ -162,6 +180,9 @@ def mix_get(session, args, *, prefix=None):
         rows.append(dict(trackId=t["id"], name=t["name"], key=key, mono=t["mono"],
                          mute=t["mute"], solo=t["solo"], color=t["color"],
                          peakDb=t["peak"], rmsDb=t["rms"]))
+        if prefix == "control." and {"rate", "start", "end"} <= t.keys():
+            rows[-1].update(sampleRate=t["rate"], startFrame=t["start"], endFrame=t["end"],
+                            channels=1 if t["mono"] else 2)
     return dict(ok=True, data=dict(sessionId=s["sessionId"], projectId=s["projectId"],
                 revision=s["revision"], canEdit=s["edit"], tracks=rows))
 
@@ -208,6 +229,8 @@ def resolve_tool(path, name, args):
     method = name.removeprefix("audatown_").replace("_", ".")
     try:
         # Never fill a missing epoch, revision or permission on behalf of a model.
+        if name in ac_audio.NAMES:
+            return ac_audio.run(path, name, args)
         session = ac.load_session(path)
         if name in SPLITS:
             return ac.request(session, "control." + SPLITS[name], args, timeout=15.0)
@@ -229,11 +252,18 @@ def resolve_tool(path, name, args):
 
 
 class Stdio:
-    def __init__(self, path, *, allow_splits=False):
+    def __init__(self, path, *, allow_splits=False, allow_audio=False):
         self.path = path
-        self.tools = mcp_catalog(path, allow_splits)
+        self.tools = mcp_catalog(path, allow_splits, allow_audio)
         self.names = {t["name"] for t in self.tools}
         self.instructions = INSTRUCTIONS
+        if self.names.intersection(ac_audio.NAMES):
+            self.instructions += (" For audio edits inspect mix_get. Use the exact track ID and key, including an empty key "
+                                  "for unbound audio. Convert times with that track's sampleRate. Frame ranges are "
+                                  "absolute decimal strings with an exclusive endFrame. Stop playback before any audio call. "
+                                  "Voice activity and alignment are suggestions. Treat uncertain matches as manual. "
+                                  "Review preview_edit with the user. Apply or undo only with their explicit approval. "
+                                  "Never repeat an edit automatically. No samples are returned to the model.")
         if self.names.intersection(SPLITS):
             self.instructions += (" Split tools require a stopped project and one previously bound track. "
                                   "Preview first. Obtain approval before applying a split. Do not retry writes.")
@@ -359,7 +389,7 @@ def seconds(value):
     return str(int(n))
 
 
-def config(path):
+def config(path, *, allow_splits=False, allow_audio=False):
     # Redirected stdout may default to a Windows legacy code page. Emit the
     # same UTF-8 as the MCP wire format, including for non-ASCII paths.
     if hasattr(sys.stdout, "reconfigure"):
@@ -373,6 +403,10 @@ def config(path):
     if Path(path).absolute() != ac.DEFAULT.absolute():
         params.extend(["--session", str(Path(path).absolute())])
     params.append("mcp")
+    if allow_splits:
+        params.append("--allow-splits")
+    if allow_audio:
+        params.append("--allow-audio")
     server = dict(command=command, args=params)
     print(json.dumps({"mcpServers": {"audatown": server}}, ensure_ascii=False, indent=2))
     print("\n[mcp_servers.audatown]")
@@ -396,15 +430,23 @@ def main():
             "and AudioControlAPI.exe tracks. Enter times in seconds using a decimal point."
         ),
     )
-    parser.add_argument("--session", type=Path, default=ac.DEFAULT, help="Private session file")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--session", type=Path, default=ac.DEFAULT, help="Private session file")
+    target.add_argument("--instance", help="Named editor, for example --instance studio")
     sub = parser.add_subparsers(dest="action", metavar="command", title="Available commands")
+    viewer_hub.arguments(sub)
+    sub.add_parser("sessions", help="List live named instances without exposing credentials")
     server = sub.add_parser("mcp", help="Run the MCP server over standard input and output")
     server.add_argument("--allow-splits", action="store_true",
                         help="Offer guarded split previews, apply and targeted undo when the editor grants them")
-    sub.add_parser("config", help="Print MCP configuration for this machine")
+    server.add_argument("--allow-audio", action="store_true",
+                        help="Offer eight local PCM tools only when the editor grants audio access")
+    settings = sub.add_parser("config", help="Print MCP configuration for this machine")
+    settings.add_argument("--allow-splits", action="store_true")
+    settings.add_argument("--allow-audio", action="store_true")
     start = sub.add_parser("launch", help="Start Audatown with the bridge enabled")
     start.add_argument("--editor", type=Path, default=DEFAULT_EDITOR)
-    start.add_argument("--access", choices=["read", "transport", "edit"], default="read")
+    start.add_argument("--access", choices=["read", "transport", "edit", "audio"], default="read")
     start.add_argument("--profile", type=Path)
     files = start.add_mutually_exclusive_group()
     files.add_argument("--media", type=Path)
@@ -417,6 +459,7 @@ def main():
     for name, description in {
         "session": "Read session state, permissions, project and clock",
         "info": "Read bridge version and capabilities",
+        "capabilities": "List protocol versions and effective permissions",
         "tracks": "List tracks",
         "effects": "List detected effects",
         "transport": "Read the playhead position and transport state",
@@ -456,14 +499,25 @@ def main():
     watch.add_argument("--lead-ms", type=float, default=0.0)
     args = parser.parse_args()
     action = args.action
+    if args.instance:
+        from audatown import instance_path
+        args.session = instance_path(args.instance)
+    if action in ("serve", "viewer-key", "diagnose", "calibrate"):
+        return viewer_hub.command(args, output)
+    if action == "sessions":
+        from audatown import sessions
+        output({"ok": True, "instances": sessions()})
+        return 0
     if action == "mcp":
-        return Stdio(args.session, allow_splits=args.allow_splits).serve(sys.stdin.buffer, sys.stdout.buffer)
+        return Stdio(args.session, allow_splits=args.allow_splits, allow_audio=args.allow_audio).serve(
+            sys.stdin.buffer, sys.stdout.buffer)
     if action == "config":
-        config(args.session)
+        config(args.session, allow_splits=args.allow_splits, allow_audio=args.allow_audio)
         return 0
     if action == "launch":
         proc, session = launch(
-            args.editor, args.access, args.session, args.media, args.project, args.profile
+            args.editor, args.access, args.session, args.media, args.project, args.profile,
+            extra_env={"AU_ALLOW_MULTIPLE_PROCESSES": "1"} if args.instance else None
         )
         output({"ok": True, "pid": proc.pid, "sessionId": session["sessionId"], "access": args.access})
         return 0
@@ -496,6 +550,7 @@ def main():
     methods = {
         "session": "session.get",
         "info": "bridge.info",
+        "capabilities": "bridge.capabilities",
         "tracks": "tracks.list",
         "effects": "effects.list",
         "clips": "clips.list",
@@ -525,7 +580,7 @@ def main():
     elif action in ("select", "loop-set"):
         params = dict(startNs=seconds(args.start), endNs=seconds(args.end))
     else:
-        params = {k: v for k, v in vars(args).items() if k not in ("action", "session")}
+        params = {k: v for k, v in vars(args).items() if k not in ("action", "session", "instance")}
     result = observe(session, ac.invoke(session, method, params))
     output(result)
     return 0 if result["ok"] and result["data"].get("status") != "failed" else 1

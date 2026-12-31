@@ -109,6 +109,18 @@ class ClockReader {
         frequency = static_cast<uint64_t>(hz.QuadPart);
         return true;
     }
+    // A positive measured display lead asks for a future published interval.
+    Sample sampleCalibrated(int64_t leadNs) noexcept {
+        if (!frequency)
+            return {};
+        if (leadNs < -1000000000 || leadNs > 1000000000)
+            return {Quality::Gap};
+        const auto ticks = std::llround(double(leadNs) * double(frequency) / 1e9);
+        const auto current = now();
+        if ((ticks > 0 && current > INT64_MAX - ticks) || current <= -ticks)
+            return {Quality::Gap};
+        return sample(current + ticks);
+    }
     // Zero target means now. For a known display timestamp pass absolute QPC
     // ticks. The mutex is tried once, with a zero timeout. Never extrapolate.
     Sample sample(int64_t target = 0) noexcept {

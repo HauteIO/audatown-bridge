@@ -211,3 +211,32 @@ El cliente requiere el puente de AudioControl 0.2.0 para Windows x64, ABI 0.1. L
 ## Servicios opcionales
 
 La versión 0.3.0 añade `Audatown().controls()` para la [API ampliada del editor](../CONTROL.md). El proyecto solo se guarda cuando se solicita de forma explícita con `save(estado, destino)`.
+
+## Edición y visores en 0.4.0
+
+Usa `sessions()` y comprueba el identificador de proyecto. `Audatown.for_instance("estudio")` y `Clock.for_instance("estudio")` permiten elegir otra sesión que ya esté abierta. `client.capabilities()["services"]` indica qué extensiones ofrece el editor. `client.timeline_events()` devuelve un primer cursor. Lee el estado y pide los cambios posteriores con `client.timeline_events(cursor)`. Si aparece `reset`, vuelve a leerlo.
+
+### Cambiar una voz conservando el tiempo
+
+El ejemplo [dialogue.py](examples/dialogue.py) recibe dos pistas, los límites del destino y el inicio de la voz donante. Los índices son muestras absolutas a la frecuencia de cada pista. El final queda excluido. Ambas pistas necesitan la misma frecuencia y número de canales. Para una sustitución de dos segundos a 48 kHz, del segundo 1 al 3, con el audio del segundo 5 de la pista donante, usa este ejemplo con los identificadores reales de tu sesión.
+
+```powershell
+python .\examples\dialogue.py t_1 t_2 48000 144000 240000 --crossfade 240
+```
+
+Por defecto muestra las medidas y descarta el plan. Añade `--interactive` para poder aceptarlo y deshacerlo. Solo guarda cuando lo solicites desde el editor o con una llamada aparte. Si el tramo contiene música o ambiente, la sustitución afecta a todo el audio del tramo. La detección de voz identifica candidatos. El emparejamiento entre idiomas requiere una revisión o información externa.
+
+```python
+from audatown import Audatown
+
+client = Audatown()
+audio = client.audio()
+state = audio.snapshot()
+for row in state["tracks"]:
+    print(row["id"], row["name"], row["rate"], row["channels"], row["start"], row["end"])
+```
+
+- `read_samples` e `iter_samples` leen PCM sin el procesamiento del mezclador. En un bloque puedes usar `analyze`, `silence_regions`, `detect_dialogue`, `compare`, `align` y `match_loudness`.
+- `audio.transaction(state)` prepara una operación o un lote. `copy` copia, `cut` copia y silencia, `paste` sobrescribe y `replace_dialogue` conserva la duración con ajuste de sonoridad y fundidos opcionales. También admite `gain`, `normalize`, `fade`, `compressor`, `mix`, `silence`, `move_clip` y `duplicate_track`.
+- Revisa `plan = tx.preview()`. Usa `audio.discard(plan)` para descartarlo o `change = audio.apply(plan)` tras aprobarlo. `audio.undo(change)` revierte el último lote si el historial sigue intacto. Los planes y el deshacer dirigido duran cinco minutos. No repitas una escritura ante una desconexión.
+- Para visores con clave temporal, [follow_viewer.py](examples/follow_viewer.py) usa `Viewer.connect`. Las posiciones XYZ se reciben en `scene.objects`. [VIEWERS.md](../VIEWERS.md) explica ADM-OSC, Studio, SMPTE y la calibración. El reloj local no requiere WebSocket.

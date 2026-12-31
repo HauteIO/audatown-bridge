@@ -7,11 +7,14 @@ import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ._time import Seconds, to_ns
 from .controls import TrackControls
 from .errors import AudatownError
+
+if TYPE_CHECKING:
+    from .audio import AudioSession
 
 Reply = dict[str, Any]
 
@@ -50,6 +53,13 @@ class Audatown:
             raise AudatownError("DISCONNECTED", str(exc)) from None
         self._sid = self._connection.get("sessionId")
         self._project = None
+
+    @classmethod
+    def for_instance(cls, name: str, *, timeout: float = 6.0) -> Audatown:
+        """Conecta con una instancia explícita sin cambiar la sesión predeterminada."""
+        from .instances import instance_path
+
+        return cls(instance_path(name), timeout=timeout)
 
     def _send(
         self, method: str, params: Reply, *, change: bool = False, timeout: float | None = None
@@ -108,6 +118,38 @@ class Audatown:
     def bridge_info(self) -> Reply:
         """Versión, tasa del proyecto, intervalos, pérdidas y catálogo."""
         return self._send("bridge.info", {"sessionId": self.session()["sessionId"]})
+
+    def capabilities(self) -> Reply:
+        """Servicios anunciados y permisos efectivos. Con un editor antiguo, solo la ABI."""
+        sid = self.session()["sessionId"]
+        try:
+            return self._send("bridge.capabilities", {"sessionId": sid})
+        except AudatownError as exc:
+            if exc.code != "UNSUPPORTED":
+                raise
+            legacy = self._send("bridge.info", {"sessionId": sid})
+            return {
+                "version": 0,
+                "abi": legacy["abi"],
+                "sessionId": sid,
+                "projectId": legacy.get("projectId"),
+                "services": {},
+                "methods": [],
+                "allowed": [],
+            }
+
+    def audio(self) -> AudioSession:
+        """Acceso PCM opcional. Requiere el extra audio y el permiso Edición y PCM."""
+        from .audio import AudioSession
+
+        return AudioSession(self)
+
+    def timeline_events(self, after: str | int | None = None, *, limit: int = 100) -> Reply:
+        """Cambios de pistas, clips y reemplazos. Si reset es cierto, relee snapshot()."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("El límite debe estar entre 1 y 100.")
+        args = {} if after is None else {"after": _identifier(after)}
+        return self._read("timeline.events", limit=limit, **args)
 
     def controls(self) -> TrackControls:
         """Conecta a los servicios opcionales de pistas, vista, CAF y edición por lotes."""

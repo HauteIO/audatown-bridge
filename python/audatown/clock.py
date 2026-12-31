@@ -68,6 +68,14 @@ class Clock:
         self.ticks_per_second = _win.FREQ
         self.reconnect()
 
+    @classmethod
+    def for_instance(cls, name: str, *, backend: str = "auto") -> Clock:
+        """Abre únicamente el descriptor de reloj de la instancia elegida."""
+        from .instances import instance_path
+
+        path = instance_path(name)
+        return cls(path.with_name(path.name + ".clock"), backend=backend)
+
     @property
     def contentions(self) -> int:
         """Cuántas veces el escritor tenía ocupado el mapa durante una consulta."""

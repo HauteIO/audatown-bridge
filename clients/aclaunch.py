@@ -35,7 +35,7 @@ def launch(
         raise FileNotFoundError(
             "Place the integrated executable and AudioControlBridge.dll in the same folder."
         )
-    if access not in ("read", "transport", "edit"):
+    if access not in ("read", "transport", "edit", "audio"):
         raise ValueError("Unknown access level")
     if project and media:
         raise ValueError("Choose either a project or an audio file.")

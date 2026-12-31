@@ -6,8 +6,10 @@
 #![warn(missing_docs)]
 
 #[cfg(not(all(target_os = "windows", target_arch = "x86_64")))]
-compile_error!("audatown-clock 0.1 necesita Windows x64 y AudioControl 0.2.0");
+compile_error!("audatown-clock needs Windows x64 and the AudioControl 0.1 clock ABI");
 
+mod timecode;
+pub use timecode::FrameRate;
 mod timeline;
 mod win;
 use std::{
@@ -152,6 +154,16 @@ impl Clock {
             return Reading::Gap;
         };
         self.read(None, ticks)
+    }
+    /// Apply a measured signed display lead, bounded to one second in either direction.
+    /// No prediction outside an actual published output interval.
+    pub fn sample_calibrated(&mut self, lead_ns: i64) -> Reading {
+        if lead_ns.unsigned_abs() > 1_000_000_000 {
+            return Reading::Gap;
+        }
+        let scaled = i128::from(lead_ns) * i128::from(self.hz);
+        let ticks = (scaled + scaled.signum() * 500_000_000) / 1_000_000_000;
+        self.read(None, ticks as i64)
     }
     /// Local QPC ticks per second for renderer integrations.
     pub fn ticks_per_second(&self) -> i64 {

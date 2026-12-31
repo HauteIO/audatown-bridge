@@ -1,5 +1,10 @@
-# Windows x64, CPython 3.11. The Python SDK has no runtime dependencies.
+# Windows x64, CPython 3.11. Base SDK and local clock use the standard library.
 pyinstaller==6.16.0
 mcp==1.29.0
 jsonschema==4.26.0
 setuptools>=77
+numpy>=1.26,<2.4
+scipy>=1.12,<1.18
+pyloudnorm>=0.1.1,<0.3
+webrtcvad-wheels>=2.0.14,<3
+websockets>=15,<16

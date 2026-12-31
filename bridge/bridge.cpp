@@ -411,16 +411,9 @@ void AC_CALL release(void* p) {
 }
 } // namespace
 extern "C" AC_API AcCode AC_CALL ac_bridge_open_0(const AcHost01* h, AcBridge01* out) {
-    if (!h || !out || h->size < sizeof(AcHost01) || out->size < sizeof(AcBridge01))
-        return AC_INVALID;
-    if (h->major != AC_ABI_MAJOR || h->minor != AC_ABI_MINOR || out->major != AC_ABI_MAJOR ||
-        out->minor != AC_ABI_MINOR)
-        return AC_VERSION;
-    if (!h->host || !h->session_id || !h->post || !h->read_next || ((h->capabilities & AC_CAP_CLOCK) && !h->clock_next))
-        return AC_INVALID;
-    if (!(h->capabilities & AC_CAP_SERVICES) ||
-        ((h->capabilities & AC_CAP_OUTPUT) && !(h->capabilities & AC_CAP_CLOCK)))
-        return AC_UNSUPPORTED;
+    const AcCode result = ac_validate_open_01(h, out);
+    if (result != AC_OK)
+        return result;
     try {
         auto b = std::make_unique<Bridge>(*h);
         if (!b->start())

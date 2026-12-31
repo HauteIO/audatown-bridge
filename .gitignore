@@ -28,6 +28,8 @@ __pycache__/
 *.key
 AudioControl.json
 *.ac
+*.acscene
+*.ac.viewer-*
 *.clock
 *.aup4*
 *.aup3*

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+  <title>Monitor espacial · AudioControl</title>
+  <link rel="stylesheet" href="monitor.css">
+  <script src="audiocontrol.js" defer></script>
+  <script src="monitor.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><p class="brand">AUDIOCONTROL <span>/</span> 0.4.0</p><h1>Monitor espacial</h1></div>
+    <p id="status" role="status">Sin conexión</p>
+  </header>
+  <form id="pairing" autocomplete="off">
+    <label>Puerto local<input type="number" id="port" min="1" max="65535" value="8765" required></label>
+    <label id="secretLabel">Clave temporal del visor<input type="password" id="secret" autocomplete="off" placeholder="Pega aquí la clave de lectura" maxlength="64" pattern="[0-9a-f]{64}" required></label>
+    <button id="submit" type="submit">Conectar</button>
+    <button id="disconnect" type="button" class="secondary" hidden>Desconectar</button>
+  </form>
+  <main>
+    <section class="view">
+      <div class="top"><h2>Vista superior</h2><label><input id="trails" type="checkbox" checked> Rastros</label></div>
+      <canvas id="room" aria-label="Posición de los objetos. El frente está arriba. El diámetro aumenta con la altura."></canvas>
+      <p class="help" id="hint">Abre Conectar visor, pulsa Copiar clave del visor y pégala arriba.</p>
+    </section>
+    <aside>
+      <section>
+        <div class="top"><h2>Tiempo SMPTE</h2><span id="fps">—</span></div>
+        <p id="tc">--:--:--:--</p>
+        <dl><dt>Transporte</dt><dd id="state">—</dd><dt>Reloj</dt><dd id="quality">—</dd><dt>Recepción</dt><dd id="hz">—</dd></dl>
+      </section>
+      <section id="items">
+        <div class="top"><h2>Objetos visibles</h2><strong id="count">0</strong></div>
+        <ul id="objects"></ul>
+      </section>
+    </aside>
+  </main>
+  <footer><span>Lectura local · El sonido permanece en Audatown</span><span id="socket">127.0.0.1</span></footer>
+</body>
+</html>

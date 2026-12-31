@@ -87,7 +87,26 @@ int wmain(int argc, wchar_t** argv) {
         h.clock_next = NULL;
         CHECK(open(&h, &b) == AC_INVALID);
         h.clock_next = clock_read;
-        CHECK(open(&h, &b) == AC_OK && b.bridge && b.release && b.quiesce);
+        h.read_next = NULL;
+        CHECK(open(&h, &b) == AC_INVALID);
+        h.read_next = receive;
+        --b.size;
+        CHECK(open(&h, &b) == AC_INVALID);
+        ++b.size;
+        if (i % 2) {
+            /* Future callers may append fields. The 0.1 implementation must only touch its prefix. */
+            struct { AcHost01 prefix; uint64_t extension; } largerHost = {h, 1234};
+            struct { AcBridge01 prefix; uint64_t extension; } largerBridge = {b, 5678};
+            largerHost.prefix.size = sizeof largerHost;
+            largerHost.prefix.capabilities |= UINT64_C(1) << 55;
+            largerBridge.prefix.size = sizeof largerBridge;
+            CHECK(open(&largerHost.prefix, &largerBridge.prefix) == AC_OK);
+            CHECK(largerHost.extension == 1234 && largerBridge.extension == 5678);
+            b = largerBridge.prefix;
+        } else {
+            CHECK(open(&h, &b) == AC_OK);
+        }
+        CHECK(b.size == sizeof b && b.bridge && b.release && b.quiesce);
         AcBridge01 duplicate = {sizeof b, AC_ABI_MAJOR, AC_ABI_MINOR, NULL, NULL, NULL};
         CHECK(open(&h, &duplicate) == AC_FAILURE && !duplicate.bridge);
         HANDLE mutex = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, lock);

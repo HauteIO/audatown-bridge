@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$Build,
     [Parameter(Mandatory)][string]$Install,
-    [ValidateRange(0,65535)][int]$Revision=1
+    [ValidateRange(0,65535)][int]$Revision=4
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot

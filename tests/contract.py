@@ -106,6 +106,17 @@ def exercise(folder):
     sid = ac.data(s, "session.get")
     assert sid["durationNs"] == "45000000000" and sid["transport"]["state"] == "stopped"
     ctx = dict(sessionId=sid["sessionId"], projectId=sid["projectId"])
+    caps = ac.invoke(s, "bridge.capabilities")["data"]
+    assert caps["abi"] == "0.1" and caps["version"] == 1
+    assert caps["editorVersion"] and caps["services"]["core"] == caps["services"]["clock"] == 1
+    assert caps["sessionId"] == sid["sessionId"] and caps["projectId"] == sid["projectId"]
+    assert caps["limits"] == dict(jsonBytes=1048576, pageItems=100, events=256, clockSlots=256)
+    assert len(set(caps["methods"])) == 22 and set(caps["allowed"]) <= set(caps["methods"])
+    assert ("clip.rename" in caps["allowed"]) == ("rename" in sid["grants"])
+    assert ("transport.seek" in caps["allowed"]) == ("transport" in sid["grants"])
+    assert {"bridge.capabilities", "session.get", "tracks.list"} <= set(caps["allowed"])
+    denied(request("bridge.capabilities", **ctx), "BAD_REQUEST")
+    denied(request("bridge.capabilities", sessionId="0"), "STALE_SESSION")
     row = ac.data(s, "tracks.list", ctx)["items"][0]
     assert row["name"].startswith("Prueba reloj")
     denied(ac.request(dict(s, token="0" * 64), "session.get"), "FORBIDDEN")
