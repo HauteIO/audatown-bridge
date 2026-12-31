@@ -1,0 +1,29 @@
+diff --git a/framework/global/thirdparty/kors_logger/src/logdefdest.cpp b/framework/global/thirdparty/kors_logger/src/logdefdest.cpp
+--- a/framework/global/thirdparty/kors_logger/src/logdefdest.cpp
++++ b/framework/global/thirdparty/kors_logger/src/logdefdest.cpp
+@@ -27,6 +27,7 @@
+ 
+ #ifdef _WIN32
+ #include <Windows.h>
++#include <filesystem>
+ #endif
+ 
+ using namespace kors::logger;
+@@ -55,7 +56,17 @@
+ FileLogDest::FileLogDest(const std::string& filePath, const LogLayout& l)
+     : LogDest(l), m_filePath(filePath)
+ {
++#ifdef _WIN32
++    // Muse passes UTF-8. Use the wide filesystem overload on Windows.
++#if defined(__cpp_char8_t)
++    const std::filesystem::path nativePath(std::u8string(m_filePath.begin(), m_filePath.end()));
++#else
++    const auto nativePath = std::filesystem::u8path(m_filePath);
++#endif
++    m_file.open(nativePath, std::ios_base::out | std::ios_base::app);
++#else
+     m_file.open(m_filePath, std::ios_base::out | std::ios_base::app);
++#endif
+     if (!m_file.is_open()) {
+         std::clog << "failed open log file: " << m_filePath << std::endl;
+     }

@@ -1,0 +1,7 @@
+include LICENSE README.md REFERENCIA.md PRUEBAS.md setup.cfg
+include audatown/_scan.dll audatown/py.typed
+include audatown/_scan.rs native/Rust-MIT.txt native/Rust-COPYRIGHT-library.html
+recursive-include tests *.py
+recursive-include ejemplos *.py *.json
+include probar_reloj.py probar_escena.py README.en.md
+recursive-include examples *.py

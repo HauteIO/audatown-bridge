@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ico binary
+*.png binary
+*.jpg binary
+# Keep unified-diff context and third-party notices unchanged.
+*.patch -whitespace
+**/Rust-COPYRIGHT-library.html -whitespace

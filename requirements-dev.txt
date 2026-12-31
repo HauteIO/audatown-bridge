@@ -1,0 +1,5 @@
+# Windows x64, CPython 3.11. The Python SDK has no runtime dependencies.
+pyinstaller==6.16.0
+mcp==1.29.0
+jsonschema==4.26.0
+setuptools>=77
