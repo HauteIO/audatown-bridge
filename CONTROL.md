@@ -1,6 +1,6 @@
 # Track and timeline services · version 1
 
-Use the editor's `feature/advanced-control` or `integration` branch. Call `session.get`, then `control.capabilities` with the active `sessionId` and `projectId`. Inspect `methods` and the effective `allowed` list. The minimal host returns `UNSUPPORTED`. The Python entry point is `Audatown().controls()`.
+Use the [proposed editor integration](https://github.com/HauteIO/audatown/tree/feature/control-bridge) or another host advertising `control: 1`. Call `session.get`, then `control.capabilities` with the active `sessionId` and `projectId`. Inspect `methods` and the effective `allowed` list. The earlier core-only host at `6d761f3` returns `UNSUPPORTED`. The Python entry point is `Audatown().controls()`.
 
 ## Track identity
 
@@ -70,6 +70,6 @@ The Python calls `import_caf` and `render_caf` return a job. Poll `job(id)` unti
 
 Use the [Rust reader](rust/audatown-clock/) or Python `Clock` for playback. The visible range has its own read-only 64-byte mapping named `Local\AudioControl-View-<map>`. Snapshot the eight little-endian 64-bit words between two identical nonzero even sequence reads. Validate magic `0x4d33565400010001`, session and project IDs, then read the start and span as doubles. Flags 0 and 1 indicate pinned and follow. The final word is reserved.
 
-## Further editor work
+## Sample editing and timeline events
 
-Range-based sample exchange, per-clip replacement, effects and a general transaction API are outside version 1. A future adapter can advertise them through discovery, require explicit permissions and validate a reviewed plan against integer frame ranges before applying it. Keep bulk PCM off MCP and the real-time clock. Compatible local workflows can evolve independently of the editor.
+For sample windows and edit plans, check the separate [audio service](AUDIO.md) with `audio.capabilities`. Timeline followers can read `timeline.events`. Both services are available on the proposed 0.4 host. An editing and files grant alone cannot access PCM. Keep bulk audio off MCP and the playback clock. New processors can use bounded uploads and the existing preview, apply and undo operations without a new editor build.

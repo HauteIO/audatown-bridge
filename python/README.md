@@ -112,7 +112,7 @@ Cada elemento de `pose.points` contiene las coordenadas `(x, y, z)` del objeto c
 
 ## Controles avanzados
 
-La rama `feature/advanced-control` del editor añade `Audatown().controls()`. En la rama básica el editor responderá `UNSUPPORTED`. Puedes leer la mezcla y la vista temporal sin el servidor MCP.
+La [rama propuesta para Audatown](https://github.com/HauteIO/audatown/tree/feature/control-bridge) incluye `Audatown().controls()` y el servicio opcional de audio de la versión 0.4.0. El editor básico anterior (`6d761f3`) responde `UNSUPPORTED` a las llamadas de control de pistas. Puedes leer la mezcla y la vista temporal sin el servidor MCP.
 
 ```python
 from audatown import Audatown

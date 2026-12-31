@@ -1,6 +1,6 @@
 # PCM and assisted editing in AudioControl 0.4.0
 
-This extension runs on the [integration editor](https://github.com/HauteIO/audatown/tree/integration). It requires a stopped project and a separate **Editing and PCM** grant. The existing `edit` level still refuses PCM. The `audio` level also includes editing and local file operations for trusted clients using that session. The default installation grants neither.
+This extension is included in the [proposed editor integration](https://github.com/HauteIO/audatown/tree/feature/control-bridge) and [full editor](https://github.com/HauteIO/audatown/tree/integration). It requires a stopped project and a separate **Editing and PCM** grant. The existing `edit` level still refuses PCM. The `audio` level also includes editing and local file operations for trusted clients using that session. The default installation grants neither.
 
 ## Python
 

@@ -8,10 +8,11 @@ The matching [editor fork](https://github.com/HauteIO/audatown) contains the hos
 
 | Editor branch | What to use it for |
 | --- | --- |
-| [feature/control-bridge](https://github.com/HauteIO/audatown/tree/feature/control-bridge) | Minimal host for the proposed upstream change. Read projects, control playback and selections, set loops, confirm clip renames, follow the clock. |
+| [feature/control-bridge](https://github.com/HauteIO/audatown/tree/feature/control-bridge) | Proposed editor integration for AudioControl 0.4.0. Includes the playback clock, viewport, mixer, persistent links, CAF, split plans, timeline events and opt-in PCM editing. |
+| [Core host at 6d761f3](https://github.com/HauteIO/audatown/tree/6d761f373a8a0585d58a616a1363cc33d6da00fe) | Earlier 22-method host. Read projects, control playback and selections, set loops, confirm clip renames and follow the clock. |
 | [feature/advanced-control](https://github.com/HauteIO/audatown/tree/feature/advanced-control) | Optional track keys, colors, mute and solo, the visible time range, CAF, save and split plans. |
 | [feature/audiocontrol-0.4](https://github.com/HauteIO/audatown/tree/feature/audiocontrol-0.4) | Extended build with bounded PCM, batch edits, clip events and the separate Editing and PCM grant. |
-| [integration](https://github.com/HauteIO/audatown/tree/integration) | All 0.4 editor features, track height controls and project path fixes. Use this branch for the full setup. |
+| [integration](https://github.com/HauteIO/audatown/tree/integration) | The 0.4 editor with additional shortcuts for adjusting the height of every track and a change to the Testflow startup scenario. |
 
 ## Build
 
@@ -33,7 +34,7 @@ if (Get-Command rustc -ErrorAction SilentlyContinue) { .\tools\Build-PythonNativ
 .\tools\Stage-Portable.ps1 -Editor "$ac\editor" -Bridge "$ac\bridge" -Clients "$ac\dist\AudioControl" -Output "$ac\app"
 ```
 
-`Build-Editor.ps1` enables `AU_BUILD_CONTROL_BRIDGE`, which defaults to `OFF` in the editor. The first build may download dependencies. The `integration` branch includes a separate fix for Unicode project paths. For earlier branches or a Muse log directory with non-ASCII characters, pass `-ApplyPathFixes` to apply the missing patches in `compat` to the editor checkout and its Muse submodule. Staging creates a local test copy. For redistribution include the sources and notices required by each component.
+`Build-Editor.ps1` enables `AU_BUILD_CONTROL_BRIDGE`, which defaults to `OFF` in the editor. The first build may download dependencies. The proposed branch and `integration` already own the UTF-8 project filename buffer. For earlier branches or a Muse log directory with non-ASCII characters, `-ApplyPathFixes` applies any missing patches in `compat` to the checkout and its Muse submodule. The bridge works without changing the submodule. Staging creates a local test copy. For redistribution include the sources and notices required by each component.
 
 ## Connect
 
@@ -90,17 +91,23 @@ The native build runs the ABI lifecycle and clock tests. The editor checks use d
 cargo test --locked --all-targets --manifest-path rust\audatown-clock\Cargo.toml
 ```
 
-For the `integration` editor, replace the two core editor checks with these isolated tests.
+For the proposed `feature/control-bridge` branch or another 0.4 host, also run the following tests. Leave the machine idle during timing tests. The desktop checks cover all startup grants, mixed-version preferences and attempts to enable file or PCM access by default.
 
 ```powershell
-foreach ($test in @('run_extension', 'pcm_session', 'mcp_audio', 'relay')) {
+& $py -I -B -X utf8 tests\discovery.py "$ac\app" "$ac\test-discovery" --plugins "$qt\plugins\platforms" --require-04
+if ($LASTEXITCODE) { throw 'discovery' }
+foreach ($test in @('run_extension', 'pcm_session', 'mcp_audio', 'linked_edit', 'relay')) {
     & $py -I -B -X utf8 "tests\$test.py" "$ac\app" "$ac\test-$test" --plugins "$qt\plugins\platforms"
     if ($LASTEXITCODE) { throw $test }
 }
 & $py -I -B tests\scene_benchmark.py
 ```
 
-To exercise an installed, unmodified Studio, run `tests\omniphony_studio.py` with the same arguments plus `--studio PATH_TO_EXE --scene SCENE_FILE --all-linked`. Use an unlinked test scene of 3 to 32 objects present throughout and a duration of at least 25 seconds. The test only uses isolated profiles and synthetic audio. `tests\scene_clients.py` verifies JavaScript, the C# example and outgoing OSC in the same session. Pass `--scene SCENE_FILE --csharp PATH_TO_COMPILED_EXAMPLE`. The C# sources build with .NET Framework 4.8 and `System.Web.Extensions.dll`. Use Node.js 22+ for the JavaScript test.
+`tests/linked_edit.py` pairs synthetic tracks with objects 10 and 11. It replaces a one-second interval on ID 11 through MCP while a WebSocket viewer watches the same project. It checks the source, adjacent samples, persistent links, object visibility, transport time and undo. Before undo, it compares the rendered 24-bit CAF byte for byte with the expected channels while Solo is active. Add `--studio PATH_TO_EXE` to observe the same changes in Omniphony Studio.
+
+For a separate editor built with the default CMake options, stage another test copy with the same DLL and CLI. Pass that copy to `tests/desktop_startup.py` with `--expect-disabled` to check that a valid manifest cannot start a session.
+
+To exercise an installed, unmodified Studio, run `tests\omniphony_studio.py` with the same arguments plus `--studio PATH_TO_EXE --scene SCENE_FILE --all-linked`. Use an unlinked test scene of 3 to 32 objects present throughout and a duration of at least 25 seconds. The test only uses isolated profiles and synthetic audio. `tests\scene_clients.py` verifies JavaScript, the C# example and outgoing OSC in the same session. Use the same unbound scene and pass `--scene SCENE_FILE --csharp PATH_TO_COMPILED_EXAMPLE`. A scene linked to another project hides unmatched objects by design. The C# sources build with .NET Framework 4.8 and `System.Web.Extensions.dll`. Use Node.js 22+ for the JavaScript test.
 
 Each run needs a fresh test directory. For ABI testing, `tests/host` contains two reference clock headers. The editor fork owns the actual implementation.
 

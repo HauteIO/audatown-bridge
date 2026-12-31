@@ -37,7 +37,7 @@ if ($ApplyPathFixes) {
 }
 $pending=@()
 foreach ($change in $changes) {
-    # The integration branch already owns the SQLite filename buffer.
+    # The proposed host and integration branches own the SQLite filename buffer.
     # Recognize the exact patch in reverse without modifying the checkout.
     & git -C $change.Root apply --reverse --check --quiet $change.File
     if ($LASTEXITCODE -eq 0) {
