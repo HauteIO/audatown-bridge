@@ -185,6 +185,7 @@ def run(app, session, folder):
     ac.store_session(instance_path("studio", root=private), ac.load_session(session))
     rows = sessions(root=private)
     assert [r["instance"] for r in rows] == ["studio"]
+    assert rows[0]["edit"] is False and rows[0]["audio"] is False
     assert "token" not in rows[0] and "channel" not in rows[0]
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as osc:
         osc.bind(("127.0.0.1", 0))

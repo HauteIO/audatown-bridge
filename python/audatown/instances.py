@@ -45,13 +45,16 @@ def sessions(*, root: Path | None = None) -> list[dict[str, Any]]:
             if data["sessionId"] != session.get("sessionId"):
                 continue
             item = {k: data[k] for k in ("sessionId", "projectId", "grants", "revision")}
-            item.update(instance=name, pid=session["pid"], state=data["transport"]["state"], audio=False)
+            item.update(instance=name, pid=session["pid"], state=data["transport"]["state"], edit=False, audio=False)
             if data["projectId"]:
                 scope = {k: data[k] for k in ("sessionId", "projectId")}
                 caps = _win.request(session, "audio.capabilities", scope, 0.25)
                 item["audio"] = "read" in caps.get("data", {}).get("allowed", [])
                 project = _win.request(session, "control.snapshot", {**scope, "detail": False}, 0.6)
                 if project.get("ok"):
+                    if not all(project["data"].get(k) == v for k, v in scope.items()):
+                        continue
+                    item["edit"] = project["data"].get("edit") is True
                     item["project"] = project["data"]["project"]
                     item["trackCount"] = len(project["data"]["tracks"])
             result.append(item)

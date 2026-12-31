@@ -53,7 +53,7 @@ print(editor.tracks())
 
 ## Multiple clients
 
-Run `AudioControlAPI.exe capabilities` to discover services and their versions. Check `audio.capabilities` and `control.capabilities` for extension permissions. Run `AudioControlAPI.exe sessions` to list live default and named sessions. Select one with `--instance NAME` before the subcommand. The default editor remains available to existing clients.
+Run `AudioControlAPI.exe capabilities` to discover services and their versions. Check `audio.capabilities` and `control.capabilities` for extension permissions. Run `AudioControlAPI.exe sessions` to list live default and named sessions. The `grants` array covers core commands. Check `edit` for track editing and `audio` for PCM access to the open project. Recheck the relevant capabilities before every write. Select one with `--instance NAME` before the subcommand. The default editor remains available to existing clients.
 
 ```powershell
 .\AudioControlAPI.exe --instance studio launch --access read
