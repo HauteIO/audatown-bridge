@@ -65,6 +65,8 @@ def test(hz, access):
             script("contract.py", d, client, *([args.schemas.absolute()] if args.schemas else []))
         )
         extra = ["--silent-test-only"] if access != "read" else []
+        if "control" in summary["contract"]["services"]:
+            extra.append("--unbound-mix")
         summary["mcp"] = sub(script("mcp_sdk.py", client, f, *extra))
         summary["clockCli"] = sub(
             [client, "--session", d / "session.ac.clock", "clock", "--seconds", "0.001", "--hz", "250"]
@@ -87,9 +89,10 @@ def test(hz, access):
             )
             time.sleep(0.5)
             summary["native"] = sub([probe, d / "session.ac.clock", "100000"])
-            assert summary["native"]["covered"] > 90000
-            assert c.observe(s, ac.invoke(s, "transport.stop"))["data"]["status"] == "observed"
             print("Native", summary["native"], flush=True)
+            (d / "native.json").write_text(json.dumps(summary["native"], indent=2), encoding="utf-8")
+            assert c.observe(s, ac.invoke(s, "transport.stop"))["data"]["status"] == "observed"
+            assert summary["native"]["covered"] > 90000, summary["native"]
             assert summary["timing"]["projectHz"] == hz and summary["timing"]["dropped"] == "0"
         (d / "report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         return summary

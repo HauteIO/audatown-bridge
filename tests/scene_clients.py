@@ -207,6 +207,11 @@ if __name__ == "__main__":
     p.add_argument("--node", default="node")
     p.add_argument("--csharp", type=Path, required=True)
     opts = p.parse_args()
+    with SpatialScene(opts.scene, preview_all=True) as scene:
+        if scene.linked:
+            p.error("Use an unbound scene. This test opens a new project with no matching track keys.")
+        if not scene.frame(1_250_000_000)["objects"]:
+            p.error("The test requires visible objects at 1.25 seconds.")
     opts.folder.mkdir(parents=True)
     with editor(
         opts.app, opts.folder / "editor", opts.plugins, access="transport"

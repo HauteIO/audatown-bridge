@@ -10,7 +10,7 @@ import acwire as ac
 import audioctl
 
 
-def mcp_contract(binary, session, schemas):
+def mcp_contract(binary, session, schemas, with_mix):
     count = 0
     for v in ("2025-11-25", "2026-07-28"):
         doc = json.loads((schemas / (v + ".json")).read_text(encoding="utf-8"))
@@ -67,8 +67,10 @@ def mcp_contract(binary, session, schemas):
                 )
                 send(ac.pack(dict(jsonrpc="2.0", method="notifications/initialized")))
             tools = rpc(2, "tools/list", {}, "ListTools")["tools"]
-            assert len(tools) == 16
+            assert len(tools) == (18 if with_mix else 16)
             schemas_by_name = {tool["name"]: tool for tool in tools}
+            assert ("audatown_mix_get" in schemas_by_name) == with_mix
+            assert ("audatown_mix_set" in schemas_by_name) == with_mix
 
             def call(ident, name, args, expected):
                 name = "audatown_" + name
@@ -193,7 +195,8 @@ def exercise(folder):
 
     with concurrent.futures.ThreadPoolExecutor(5) as executor:
         assert all(executor.map(get, range(100)))
-    return dict(concurrent=100, grants=sid["grants"], requests="ok", negative="ok")
+    return dict(concurrent=100, grants=sid["grants"], requests="ok", negative="ok",
+                services=caps["services"])
 
 
 if __name__ == "__main__":
@@ -201,6 +204,7 @@ if __name__ == "__main__":
     result = exercise(folder)
     if len(sys.argv) > 3:
         result["protocolSchemaValidations"] = mcp_contract(
-            Path(sys.argv[2]).absolute(), folder / "session.ac", Path(sys.argv[3])
+            Path(sys.argv[2]).absolute(), folder / "session.ac", Path(sys.argv[3]),
+            "control" in result["services"],
         )
     print(json.dumps(result))

@@ -7,20 +7,21 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-async def run(binary, path, write, with_mix=False):
+async def run(binary, path, write, with_mix=False, unbound_mix=False):
     command = [str(binary)] if binary.suffix == ".exe" else [sys.executable, "-B", str(binary)]
     command.extend(["--session", str(path), "mcp"])
     params = StdioServerParameters(command=command[0], args=command[1:])
     async with stdio_client(params) as (read, send), ClientSession(read, send) as client:
         init = await client.initialize()
         tools = await client.list_tools()
-        expected = 18 if with_mix else 16
+        mixer = with_mix or unbound_mix
+        expected = 18 if mixer else 16
         assert len(tools.tools) == expected
         sdk = Path(__file__).absolute().parents[1]
         catalog = sdk / "clients/mcp-tools.json"
         actual_names = {tool.name for tool in tools.tools}
         assert actual_names == {t["name"] for t in json.loads(catalog.read_bytes())["tools"]
-                                if (with_mix or not t["name"].startswith("audatown_mix_"))
+                                if (mixer or not t["name"].startswith("audatown_mix_"))
                                 and not t["name"].startswith("audatown_split_")}
         seen = set()
 
@@ -41,6 +42,20 @@ async def run(binary, path, write, with_mix=False):
         assert clips and clips[0]["title"]
         assert (await call("effects_list", **ctx, limit=1))["items"]
         assert (await call("transport_get", **ctx))["state"] == "stopped"
+        if unbound_mix:
+            # The core fixture has no bindings. A mixer tool must not acquire a
+            # track by display name or by guessing a key, even with edit access.
+            mix = await call("mix_get", **ctx)
+            assert len(mix["tracks"]) == 1
+            first = mix["tracks"][0]
+            assert first["trackId"] == track and not first["key"]
+            rejected = await call(
+                "mix_set", False, **ctx, expectedRevision=mix["revision"],
+                requestKey=secrets.token_hex(16), trackId=track, key=secrets.token_hex(16),
+                control="mute", value=not first["mute"],
+            )
+            assert rejected["code"] == ("STALE_TRACK" if mix["canEdit"] else "FORBIDDEN")
+            assert (await call("mix_get", **ctx))["tracks"][0]["mute"] == first["mute"]
         if write:
             assert (
                 len(tracks) == 1
@@ -129,6 +144,9 @@ if __name__ == "__main__":
     p.add_argument("binary", type=Path)
     p.add_argument("session", type=Path)
     p.add_argument("--silent-test-only", action="store_true")
-    p.add_argument("--with-mix", action="store_true")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--with-mix", action="store_true")
+    group.add_argument("--unbound-mix", action="store_true")
     args = p.parse_args()
-    asyncio.run(run(args.binary.resolve(), args.session.resolve(), args.silent_test_only, args.with_mix))
+    asyncio.run(run(args.binary.resolve(), args.session.resolve(), args.silent_test_only,
+                    args.with_mix, args.unbound_mix))
